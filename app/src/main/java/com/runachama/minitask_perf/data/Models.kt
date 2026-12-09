@@ -1,14 +1,7 @@
-@file:UseSerializers(
-    PairStringFloatSerializer::class,
-    PairStringLongSerializer::class,
-    PairStringStringSerializer::class,
-)
-
 package com.runachama.minitask_perf.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.UseSerializers
 
 @Serializable
 data class PerfEnvelope(
@@ -40,7 +33,9 @@ data class SysLoad(
     val npuAvailable: Boolean = false,
     val npuDevicePresent: Boolean = false,
     val coreUsage: List<Float> = emptyList(),
+    @Serializable(with = PairStringFloatListSerializer::class)
     val gpuEngines: List<Pair<String, Float>> = emptyList(),
+    @Serializable(with = PairStringFloatListSerializer::class)
     val npuEngines: List<Pair<String, Float>> = emptyList(),
     val disks: List<DiskInfo> = emptyList(),
     val gpus: List<GpuInfo> = emptyList(),
@@ -56,6 +51,7 @@ data class SysLoad(
     val cpuBaseMhz: Int? = null,
     val cpuPhysicalCores: Int? = null,
     val cpuVirtualization: Boolean? = null,
+    @Serializable(with = PairStringLongListSerializer::class)
     val cpuCaches: List<Pair<String, Long>> = emptyList(),
     val memFormFactor: String? = null,
     val memSlotsUsed: Int? = null,
@@ -97,6 +93,7 @@ data class GpuInfo(
     val usage: Float = 0f,
     val memUsed: Long = 0,
     val memTotal: Long = 0,
+    @Serializable(with = PairStringFloatListSerializer::class)
     val engines: List<Pair<String, Float>> = emptyList(),
 )
 
@@ -106,6 +103,7 @@ data class NpuInfo(
     val label: String = "",
     val name: String = "",
     val usage: Float = 0f,
+    @Serializable(with = PairStringFloatListSerializer::class)
     val engines: List<Pair<String, Float>> = emptyList(),
 )
 
@@ -146,6 +144,7 @@ data class SmartInfo(
     val totalReadsGb: Double? = null,
     val totalWritesGb: Double? = null,
     val attributes: List<SmartAttribute> = emptyList(),
+    @Serializable(with = PairStringStringListSerializer::class)
     val extra: List<Pair<String, String>> = emptyList(),
 )
 

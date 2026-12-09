@@ -1,6 +1,7 @@
 package com.runachama.minitask_perf.data
 
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.descriptors.element
@@ -96,6 +97,17 @@ object PairStringStringSerializer : KSerializer<Pair<String, String>> {
         )
     }
 }
+
+// Pair の型ごとにシリアライザを選ぶ必要があるため、プロパティ側で明示的に指定する一覧用ラッパー。
+// ファイル単位の UseSerializers だけでは第2要素が文字列として復元されてしまう。
+object PairStringFloatListSerializer : KSerializer<List<Pair<String, Float>>> by
+    ListSerializer(PairStringFloatSerializer)
+
+object PairStringLongListSerializer : KSerializer<List<Pair<String, Long>>> by
+    ListSerializer(PairStringLongSerializer)
+
+object PairStringStringListSerializer : KSerializer<List<Pair<String, String>>> by
+    ListSerializer(PairStringStringSerializer)
 
 val perfJson = Json {
     ignoreUnknownKeys = true
