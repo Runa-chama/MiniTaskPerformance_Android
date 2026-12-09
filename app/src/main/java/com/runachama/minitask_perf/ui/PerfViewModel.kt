@@ -1,0 +1,186 @@
+package com.runachama.minitask_perf.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.runachama.minitask_perf.data.AppSettings
+import com.runachama.minitask_perf.data.PerfResult
+import com.runachama.minitask_perf.data.PingResult
+import com.runachama.minitask_perf.data.RemoteClient
+import com.runachama.minitask_perf.data.RemoteTarget
+import com.runachama.minitask_perf.data.SettingsRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class ConnectionStatus(
+    val phase: Phase = Phase.Disconnected,
+    val host: String = "",
+    val appVersion: String = "",
+    val rttMs: Long = 0,
+    val serverAgeMs: Long = 0,
+    val lastUpdated: Long = 0,
+    val error: String? = null,
+) {
+    enum class Phase { Disconnected, Connecting, Connected, Error }
+}
+
+class PerfViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val settingsRepo = SettingsRepository(app)
+    private val remoteClient = RemoteClient()
+
+    private val _settings = MutableStateFlow(AppSettings())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private val _status = MutableStateFlow(ConnectionStatus())
+    val status: StateFlow<ConnectionStatus> = _status.asStateFlow()
+
+    private val _envelope = MutableStateFlow<com.runachama.minitask_perf.data.PerfEnvelope?>(null)
+    val envelope: StateFlow<com.runachama.minitask_perf.data.PerfEnvelope?> = _envelope.asStateFlow()
+
+    private val _cpuHistory = MutableStateFlow<List<Float>>(emptyList())
+    val cpuHistory: StateFlow<List<Float>> = _cpuHistory.asStateFlow()
+
+    private val _memHistory = MutableStateFlow<List<Float>>(emptyList())
+    val memHistory: StateFlow<List<Float>> = _memHistory.asStateFlow()
+
+    private val _gpuHistory = MutableStateFlow<List<Float>>(emptyList())
+    val gpuHistory: StateFlow<List<Float>> = _gpuHistory.asStateFlow()
+
+    private val _netRecvHistory = MutableStateFlow<List<Float>>(emptyList())
+    val netRecvHistory: StateFlow<List<Float>> = _netRecvHistory.asStateFlow()
+
+    private val _netSentHistory = MutableStateFlow<List<Float>>(emptyList())
+    val netSentHistory: StateFlow<List<Float>> = _netSentHistory.asStateFlow()
+
+    private var pollingJob: Job? = null
+    private var lastSeq: Long = 0
+    private var pollIntervalMs: Long = 1000
+    private val historyLimit = 120
+
+    init {
+        viewModelScope.launch {
+            settingsRepo.settings.collect { settings ->
+                _settings.value = settings
+                restartPolling()
+            }
+        }
+    }
+
+    private fun restartPolling() {
+        pollingJob?.cancel()
+        val target = _settings.value.targets.find { it.name == _settings.value.selectedTargetName }
+        if (target == null) {
+            _status.value = ConnectionStatus(ConnectionStatus.Phase.Disconnected)
+            _envelope.value = null
+            return
+        }
+        lastSeq = 0
+        _status.value = ConnectionStatus(ConnectionStatus.Phase.Connecting, host = target.host)
+        pollingJob = viewModelScope.launch {
+            pollLoop(target)
+        }
+    }
+
+    private suspend fun pollLoop(target: RemoteTarget) {
+        var consecutiveErrors = 0
+        while (true) {
+            val result = remoteClient.fetchPerf(target, lastSeq)
+            when (result) {
+                is PerfResult.Updated -> {
+                    consecutiveErrors = 0
+                    lastSeq = result.envelope.seq
+                    _envelope.value = result.envelope
+                    pollIntervalMs = result.envelope.intervalMs.toLong().coerceIn(200, 10000)
+                    _status.value = ConnectionStatus(
+                        phase = ConnectionStatus.Phase.Connected,
+                        host = result.envelope.host.ifEmpty { target.host },
+                        appVersion = result.envelope.appVersion,
+                        rttMs = result.rttMs,
+                        serverAgeMs = result.envelope.ageMs,
+                        lastUpdated = System.currentTimeMillis(),
+                    )
+                    updateHistory(result.envelope)
+                }
+                is PerfResult.NotModified -> {
+                    consecutiveErrors = 0
+                    _status.value = _status.value.copy(
+                        phase = ConnectionStatus.Phase.Connected,
+                        rttMs = result.rttMs,
+                        lastUpdated = System.currentTimeMillis(),
+                    )
+                }
+                is PerfResult.Error -> {
+                    consecutiveErrors++
+                    val backoff = when {
+                        consecutiveErrors <= 1 -> 1000L
+                        consecutiveErrors == 2 -> 2000L
+                        else -> 5000L
+                    }
+                    _status.value = ConnectionStatus(
+                        phase = ConnectionStatus.Phase.Error,
+                        host = target.host,
+                        error = result.message,
+                    )
+                    delay(backoff)
+                    continue
+                }
+            }
+            delay(pollIntervalMs)
+        }
+    }
+
+    private fun updateHistory(envelope: com.runachama.minitask_perf.data.PerfEnvelope) {
+        val load = envelope.load
+        val memPct = if (load.memTotal > 0) {
+            load.memUsed.toFloat() / load.memTotal.toFloat() * 100f
+        } else 0f
+
+        _cpuHistory.value = (_cpuHistory.value + load.cpu).takeLast(historyLimit)
+        _memHistory.value = (_memHistory.value + memPct).takeLast(historyLimit)
+        _gpuHistory.value = (_gpuHistory.value + load.gpu).takeLast(historyLimit)
+
+        val totalRecv = load.adapters.sumOf { it.recvBps }
+        val totalSent = load.adapters.sumOf { it.sentBps }
+        _netRecvHistory.value = (_netRecvHistory.value + totalRecv.toFloat()).takeLast(historyLimit)
+        _netSentHistory.value = (_netSentHistory.value + totalSent.toFloat()).takeLast(historyLimit)
+    }
+
+    suspend fun testConnection(target: RemoteTarget): PingResult {
+        return remoteClient.ping(target)
+    }
+
+    fun saveTargets(targets: List<RemoteTarget>) {
+        viewModelScope.launch {
+            settingsRepo.saveTargets(targets)
+        }
+    }
+
+    fun selectTarget(name: String) {
+        viewModelScope.launch {
+            settingsRepo.saveSelectedTarget(name)
+        }
+    }
+
+    fun saveInterval(intervalMs: Int) {
+        viewModelScope.launch {
+            settingsRepo.saveInterval(intervalMs)
+        }
+    }
+
+    fun saveGraphSmoothing(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.saveGraphSmoothing(enabled)
+        }
+    }
+
+    fun saveTempUnit(unit: String) {
+        viewModelScope.launch {
+            settingsRepo.saveTempUnit(unit)
+        }
+    }
+}
