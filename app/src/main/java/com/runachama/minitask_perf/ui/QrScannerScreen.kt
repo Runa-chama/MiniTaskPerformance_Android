@@ -1,6 +1,7 @@
 package com.runachama.minitask_perf.ui
 
 import android.Manifest
+import java.util.concurrent.atomic.AtomicBoolean
 import android.content.pm.PackageManager
 import android.util.Size
 import androidx.camera.core.CameraSelector
@@ -82,6 +83,7 @@ fun QrScannerScreen(
                 == PackageManager.PERMISSION_GRANTED
         )
     }
+    val emitted = remember { AtomicBoolean(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (!hasPermission) {
@@ -138,7 +140,7 @@ fun QrScannerScreen(
                             .build()
                             .also { ia ->
                                 ia.setAnalyzer(ContextCompat.getMainExecutor(ctx)) { imageProxy ->
-                                    processImageProxy(imageProxy, scanner, onResult)
+                                    processImageProxy(imageProxy, scanner, emitted, onResult)
                                 }
                             }
 
@@ -171,24 +173,32 @@ fun QrScannerScreen(
 private fun processImageProxy(
     imageProxy: ImageProxy,
     scanner: com.google.mlkit.vision.barcode.BarcodeScanner,
+    emitted: AtomicBoolean,
     onResult: (QrScanResult) -> Unit,
 ) {
+    if (emitted.get()) {
+        imageProxy.close()
+        return
+    }
     val mediaImage = imageProxy.image
     if (mediaImage != null) {
         val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
         scanner.process(image)
             .addOnSuccessListener { barcodes ->
-                for (barcode in barcodes) {
-                    val raw = barcode.rawValue ?: continue
-                    val parsed = parseMinitaskUri(raw)
-                    if (parsed != null) {
-                        onResult(parsed)
-                        break
+                if (!emitted.get()) {
+                    for (barcode in barcodes) {
+                        val raw = barcode.rawValue ?: continue
+                        val parsed = parseMinitaskUri(raw)
+                        if (parsed != null && emitted.compareAndSet(false, true)) {
+                            onResult(parsed)
+                            break
+                        }
                     }
                 }
             }
             .addOnCompleteListener {
                 imageProxy.close()
+                if (emitted.get()) scanner.close()
             }
     } else {
         imageProxy.close()
