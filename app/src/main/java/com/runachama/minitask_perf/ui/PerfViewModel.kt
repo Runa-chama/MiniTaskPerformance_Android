@@ -1,7 +1,11 @@
 package com.runachama.minitask_perf.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
+import com.runachama.minitask_perf.BuildConfig
+import com.runachama.minitask_perf.data.UpdateRepository
+import java.io.File
 import androidx.lifecycle.viewModelScope
 import com.runachama.minitask_perf.data.AppSettings
 import com.runachama.minitask_perf.data.PerfResult
@@ -28,10 +32,22 @@ data class ConnectionStatus(
     enum class Phase { Disconnected, Connecting, Connected, Error }
 }
 
-class PerfViewModel(app: Application) : AndroidViewModel(app) {
+data class UpdateState(
+    val checking: Boolean = false,
+    val available: Boolean = false,
+    val latestVersion: String = "",
+    val downloadUrl: String = "",
+    val downloading: Boolean = false,
+    val progress: Int = 0,
+    val downloadedFile: File? = null,
+    val error: String? = null,
+    val manual: Boolean = false,
+)
 
+class PerfViewModel(app: Application) : AndroidViewModel(app) {
     private val settingsRepo = SettingsRepository(app)
     private val remoteClient = RemoteClient()
+    private val updateRepo = UpdateRepository()
 
     private val _settings = MutableStateFlow(AppSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
@@ -41,6 +57,9 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _envelope = MutableStateFlow<com.runachama.minitask_perf.data.PerfEnvelope?>(null)
     val envelope: StateFlow<com.runachama.minitask_perf.data.PerfEnvelope?> = _envelope.asStateFlow()
+
+    private val _updateState = MutableStateFlow(UpdateState())
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
     private val _cpuHistory = MutableStateFlow<List<Float>>(emptyList())
     val cpuHistory: StateFlow<List<Float>> = _cpuHistory.asStateFlow()
@@ -68,6 +87,9 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
                 _settings.value = settings
                 restartPolling()
             }
+        }
+        viewModelScope.launch {
+            checkForUpdates(manual = false)
         }
     }
 
@@ -182,5 +204,59 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             settingsRepo.saveTempUnit(unit)
         }
+    }
+
+    fun checkForUpdates(manual: Boolean = false) {
+        viewModelScope.launch {
+            _updateState.value = _updateState.value.copy(
+                checking = true, error = null, manual = manual, available = false,
+            )
+            val info = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                updateRepo.checkLatest()
+            }
+            val current = BuildConfig.VERSION_NAME
+            if (info == null) {
+                _updateState.value = _updateState.value.copy(
+                    checking = false,
+                    error = if (manual) "更新情報を取得できませんでした" else null,
+                )
+                return@launch
+            }
+            val isNewer = com.runachama.minitask_perf.data.isVersionNewer(info.version, current)
+            _updateState.value = _updateState.value.copy(
+                checking = false,
+                available = isNewer,
+                latestVersion = info.version,
+                downloadUrl = info.downloadUrl,
+                error = if (manual && !isNewer) "最新バージョンです" else null,
+            )
+        }
+    }
+
+    fun downloadUpdate(context: Context) {
+        val url = _updateState.value.downloadUrl
+        if (url.isBlank()) return
+        viewModelScope.launch {
+            _updateState.value = _updateState.value.copy(downloading = true, progress = 0, error = null)
+            val dest = File(context.cacheDir, "minitask_perf_update.apk")
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                updateRepo.download(url, dest) { p ->
+                    _updateState.value = _updateState.value.copy(progress = p)
+                }
+            }
+            if (ok) {
+                _updateState.value = _updateState.value.copy(
+                    downloading = false, downloadedFile = dest, progress = 100,
+                )
+            } else {
+                _updateState.value = _updateState.value.copy(
+                    downloading = false, error = "ダウンロードに失敗しました",
+                )
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _updateState.value = UpdateState()
     }
 }

@@ -16,6 +16,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -29,10 +31,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.runachama.minitask_perf.BuildConfig
 
 @Composable
 fun SettingsScreen(viewModel: PerfViewModel) {
     val settings by viewModel.settings.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
 
     Column(
         modifier = Modifier
@@ -115,6 +119,36 @@ fun SettingsScreen(viewModel: PerfViewModel) {
             }
         }
 
+        // アップデート
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text("アップデート", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = when {
+                            updateState.checking -> "確認中..."
+                            updateState.available -> "新しいバージョン ${updateState.latestVersion}"
+                            updateState.error != null -> updateState.error!!
+                            else -> "最新バージョンです"
+                        },
+                        fontSize = 13.sp,
+                        color = Color.Gray,
+                    )
+                    Button(onClick = { viewModel.checkForUpdates(manual = true) }) {
+                        Text("更新を確認")
+                    }
+                }
+            }
+        }
+
         // 情報
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -122,7 +156,7 @@ fun SettingsScreen(viewModel: PerfViewModel) {
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Text("MiniTask Perf", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("バージョン 0.1.0", fontSize = 12.sp, color = Color.Gray)
+                Text("バージョン ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = Color.Gray)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     "MiniTask のリモート パフォーマンス表示用 Android アプリ。同一 LAN / VPN 内の PC に接続して CPU / メモリ / ディスク / ネットワーク / GPU / NPU の情報を表示します。",

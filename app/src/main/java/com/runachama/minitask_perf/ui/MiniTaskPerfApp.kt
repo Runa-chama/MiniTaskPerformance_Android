@@ -5,15 +5,26 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -32,6 +43,16 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector)
 fun MiniTaskPerfApp(viewModel: PerfViewModel = viewModel()) {
     val navController = rememberNavController()
     val screens = listOf(Screen.Performance, Screen.Targets, Screen.Settings)
+    val updateState by viewModel.updateState.collectAsState()
+    val context = LocalContext.current
+
+    // インストール準備完了時に自動でインストール画面を起動
+    LaunchedEffect(updateState.downloadedFile) {
+        updateState.downloadedFile?.let { file ->
+            installApk(context, file)
+            viewModel.dismissUpdate()
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -73,4 +94,51 @@ fun MiniTaskPerfApp(viewModel: PerfViewModel = viewModel()) {
             }
         }
     }
+
+    UpdateDialog(viewModel, updateState)
+}
+
+@Composable
+private fun UpdateDialog(viewModel: PerfViewModel, state: UpdateState) {
+    val context = LocalContext.current
+    val show = state.available || state.downloading || state.downloadedFile != null ||
+        (state.manual && (state.error != null || (!state.available && !state.checking && !state.downloading)))
+    if (!show) return
+
+    AlertDialog(
+        onDismissRequest = { if (!state.downloading) viewModel.dismissUpdate() },
+        title = { Text("アップデート") },
+        text = {
+            when {
+                state.downloading -> Text("ダウンロード中... ${state.progress}%")
+                state.downloadedFile != null -> Text("ダウンロード完了。インストールを開始します。")
+                state.available -> Text("新しいバージョン ${state.latestVersion} が利用可能です。")
+                state.error != null -> Text(state.error!!)
+                else -> Text("最新バージョンです。")
+            }
+        },
+        confirmButton = {
+            if (state.available && !state.downloading) {
+                Button(onClick = { viewModel.downloadUpdate(context) }) {
+                    Text("ダウンロード")
+                }
+            }
+        },
+        dismissButton = {
+            if (!state.downloading) {
+                TextButton(onClick = { viewModel.dismissUpdate() }) {
+                    Text("閉じる")
+                }
+            }
+        },
+    )
+}
+
+private fun installApk(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+    }
+    context.startActivity(intent)
 }
