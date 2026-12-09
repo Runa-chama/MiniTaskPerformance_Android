@@ -1,6 +1,7 @@
 package com.runachama.minitask_perf.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +58,7 @@ fun PerformanceScreen(viewModel: PerfViewModel) {
     val netSentHistory by viewModel.netSentHistory.collectAsState()
     val diskReadHistory by viewModel.diskReadHistory.collectAsState()
     val diskWriteHistory by viewModel.diskWriteHistory.collectAsState()
+    val coreHistory by viewModel.coreHistory.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -88,7 +91,7 @@ fun PerformanceScreen(viewModel: PerfViewModel) {
             val load = envelope?.load
             val smoothing = settings.graphSmoothing
             when (selectedTab) {
-                0 -> if (load != null) CpuTab(load, settings.tempUnit, cpuHistory, smoothing) else EmptyState()
+                0 -> if (load != null) CpuTab(load, settings.tempUnit, cpuHistory, coreHistory, smoothing) else EmptyState()
                 1 -> if (load != null) MemoryTab(load, memHistory, smoothing) else EmptyState()
                 2 -> if (load != null) DiskTab(load, diskReadHistory, diskWriteHistory, smoothing) else EmptyState()
                 3 -> if (load != null) NetworkTab(load, netRecvHistory, netSentHistory, smoothing) else EmptyState()
@@ -198,15 +201,39 @@ private fun EmptyState() {
 }
 
 @Composable
-private fun CpuTab(load: SysLoad, tempUnit: String, history: List<Float>, smoothing: Boolean) {
-    HistoryGraphSection(
-        title = "CPU 使用率の推移",
-        series = listOf(
+private fun CpuTab(
+    load: SysLoad,
+    tempUnit: String,
+    history: List<Float>,
+    coreHistory: List<List<Float>>,
+    smoothing: Boolean,
+) {
+    var showCores by remember { mutableStateOf(false) }
+    val coreCount = coreHistory.maxOfOrNull { it.size } ?: 0
+    val showingCores = showCores && coreCount > 0
+    val series = if (showingCores) {
+        (0 until coreCount).map { idx ->
+            val hue = (idx * 137.5f) % 360f
+            PerfChartSeries(
+                values = coreHistory.map { it.getOrElse(idx) { 0f } },
+                color = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.75f, 0.95f)),
+                label = "Core $idx",
+            )
+        }
+    } else {
+        listOf(
             PerfChartSeries(history, android.graphics.Color.parseColor("#4FC3F7"))
-        ),
+        )
+    }
+
+    HistoryGraphSection(
+        title = if (showingCores) "CPU コアごとの推移" else "CPU 使用率の推移",
+        series = series,
         fixedMax = 100f,
         smoothing = smoothing,
         formatValue = { "${String.format(Locale.getDefault(), "%.1f", it)}%" },
+        hint = if (showCores) "ダブルタップで全体表示に戻します" else "ダブルタップでコア数表示に切り替えます",
+        onDoubleTap = { showCores = !showCores },
     )
 
     SectionCard("CPU") {
@@ -525,6 +552,8 @@ private fun HistoryGraphSection(
     fixedMax: Float?,
     smoothing: Boolean,
     formatValue: (Float) -> String,
+    hint: String? = null,
+    onDoubleTap: (() -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -535,19 +564,33 @@ private fun HistoryGraphSection(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            if (hint != null) {
+                Text(hint, fontSize = 11.sp, color = Color.Gray)
+            }
             PerfLineChart(
                 series = series,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp),
+                    .height(170.dp)
+                    .then(
+                        if (onDoubleTap != null) {
+                            Modifier.pointerInput(onDoubleTap) {
+                                detectTapGestures(onDoubleTap = { onDoubleTap() })
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 maxValue = fixedMax,
                 smoothing = smoothing,
             )
             series.forEach { s ->
                 val prefix = if (s.label.isNotBlank()) "${s.label} " else ""
                 DetailRow("${prefix}現在", formatValue(s.values.lastOrNull() ?: 0f))
-                DetailRow("${prefix}最大", formatValue(s.values.maxOrNull() ?: 0f))
-                DetailRow("${prefix}平均", formatValue(averageOrZero(s.values)))
+                if (series.size <= 2) {
+                    DetailRow("${prefix}最大", formatValue(s.values.maxOrNull() ?: 0f))
+                    DetailRow("${prefix}平均", formatValue(averageOrZero(s.values)))
+                }
             }
         }
     }

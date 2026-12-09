@@ -85,6 +85,9 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
     private val _diskWriteHistory = MutableStateFlow<List<Float>>(emptyList())
     val diskWriteHistory: StateFlow<List<Float>> = _diskWriteHistory.asStateFlow()
 
+    private val _coreHistory = MutableStateFlow<List<List<Float>>>(emptyList())
+    val coreHistory: StateFlow<List<List<Float>>> = _coreHistory.asStateFlow()
+
     private var pollingJob: Job? = null
     private var historyTargetName: String? = null
     private var lastSeq: Long = 0
@@ -192,6 +195,10 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
         val totalDiskWrite = load.disks.sumOf { it.writeBps }
         _diskReadHistory.value = (_diskReadHistory.value + totalDiskRead.toFloat()).takeLast(historyLimit)
         _diskWriteHistory.value = (_diskWriteHistory.value + totalDiskWrite.toFloat()).takeLast(historyLimit)
+
+        if (load.coreUsage.isNotEmpty()) {
+            _coreHistory.value = (_coreHistory.value + listOf(load.coreUsage)).takeLast(historyLimit)
+        }
     }
 
     private fun clearHistories() {
@@ -203,6 +210,7 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
         _npuHistory.value = emptyList()
         _diskReadHistory.value = emptyList()
         _diskWriteHistory.value = emptyList()
+        _coreHistory.value = emptyList()
     }
 
     suspend fun testConnection(target: RemoteTarget): PingResult {
