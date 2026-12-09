@@ -13,7 +13,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -21,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.runachama.minitask_perf.data.AppSettings
 import com.runachama.minitask_perf.data.SysLoad
 import java.util.Locale
 
@@ -42,6 +49,9 @@ fun PerformanceScreen(viewModel: PerfViewModel) {
     var selectedTab by remember { mutableIntStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // 接続先選択
+        TargetSelector(viewModel, settings)
+
         // 接続状態バー
         ConnectionStatusBar(status)
 
@@ -72,6 +82,55 @@ fun PerformanceScreen(viewModel: PerfViewModel) {
                 3 -> if (load != null) NetworkTab(load) else EmptyState()
                 4 -> if (load != null) GpuTab(load) else EmptyState()
                 5 -> if (load != null) NpuTab(load) else EmptyState()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TargetSelector(viewModel: PerfViewModel, settings: AppSettings) {
+    val targets = settings.targets
+    val selectedName = settings.selectedTargetName
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        OutlinedTextField(
+            value = selectedName.ifBlank { if (targets.isEmpty()) "接続先が未登録です" else "接続先を選択" },
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("接続先") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor()
+                .fillMaxWidth(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            if (targets.isEmpty()) {
+                DropdownMenuItem(
+                    text = { Text("「接続先」タブで PC を登録してください") },
+                    onClick = { expanded = false },
+                    enabled = false,
+                )
+            } else {
+                for (target in targets) {
+                    DropdownMenuItem(
+                        text = { Text("${target.name} (${target.host}:${target.port})") },
+                        onClick = {
+                            viewModel.selectTarget(target.name)
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
     }
