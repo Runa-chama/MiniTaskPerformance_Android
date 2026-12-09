@@ -19,6 +19,8 @@ data class PerfChartSeries(
     val label: String = "",
 )
 
+internal const val HISTORY_LIMIT = 120
+
 internal fun chartAxisMaximum(series: List<List<Float>>, fixedMax: Float?): Float {
     if (fixedMax != null) return fixedMax
     val max = series.flatMap { it }.maxOrNull() ?: 0f
@@ -62,6 +64,9 @@ fun PerfLineChart(
                     isEnabled = false
                     gridColor = Color.parseColor("#22FFFFFF")
                     axisMinimum = 0f
+                    // X 軸を固定してデータが左から右に流れるようにする
+                    axisMaximum = (HISTORY_LIMIT - 1).toFloat()
+                    setLabelCount(1, false)
                 }
                 legend.apply {
                     verticalAlignment = Legend.LegendVerticalAlignment.TOP
@@ -107,6 +112,9 @@ fun PerfLineChart(
                 }
             }
             chart.data = LineData(dataSets)
+            // X 軸は常に 0〜119 に固定し、データが左から右へ流れるようにする
+            chart.xAxis.axisMinimum = 0f
+            chart.xAxis.axisMaximum = (HISTORY_LIMIT - 1).toFloat()
             val axisMax = chartAxisMaximum(series.map { it.values }, maxValue)
             chart.axisLeft.axisMaximum = axisMax
             chart.axisLeft.granularity = (axisMax / 4f).coerceAtLeast(0.001f)

@@ -96,7 +96,7 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
     private var historyTargetName: String? = null
     private var lastSeq: Long = 0
     private var pollIntervalMs: Long = 1000
-    private val historyLimit = 120
+    private val historyLimit = HISTORY_LIMIT
 
     init {
         viewModelScope.launch {
