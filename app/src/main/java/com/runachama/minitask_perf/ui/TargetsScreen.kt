@@ -1,5 +1,9 @@
 package com.runachama.minitask_perf.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +21,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -38,9 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.runachama.minitask_perf.data.PingResult
 import com.runachama.minitask_perf.data.RemoteTarget
 import kotlinx.coroutines.launch
@@ -49,11 +56,21 @@ import kotlinx.coroutines.launch
 fun TargetsScreen(viewModel: PerfViewModel) {
     val settings by viewModel.settings.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var showEditor by remember { mutableStateOf(false) }
     var editingTarget by remember { mutableStateOf<RemoteTarget?>(null) }
     var testResult by remember { mutableStateOf<Pair<String, PingResult>?>(null) }
     var testing by remember { mutableStateOf(false) }
+    var showQrScanner by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showQrScanner = true
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -68,13 +85,30 @@ fun TargetsScreen(viewModel: PerfViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("接続先", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Button(onClick = {
-                editingTarget = null
-                showEditor = true
-            }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("追加")
+            Row {
+                Button(onClick = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        showQrScanner = true
+                    } else {
+                        permissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }) {
+                    Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("QR")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = {
+                    editingTarget = null
+                    showEditor = true
+                }) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("追加")
+                }
             }
         }
 
@@ -193,6 +227,27 @@ fun TargetsScreen(viewModel: PerfViewModel) {
                 }
                 showEditor = false
             },
+        )
+    }
+
+    if (showQrScanner) {
+        QrScannerScreen(
+            onResult = { result ->
+                val name = result.host.ifBlank { "PC" }
+                val target = RemoteTarget(
+                    name = name,
+                    host = result.host,
+                    port = result.port,
+                    token = result.token,
+                )
+                val updated = settings.targets + target
+                viewModel.saveTargets(updated)
+                if (settings.selectedTargetName.isEmpty()) {
+                    viewModel.selectTarget(target.name)
+                }
+                showQrScanner = false
+            },
+            onClose = { showQrScanner = false },
         )
     }
 }
