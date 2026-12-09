@@ -8,6 +8,7 @@ import com.runachama.minitask_perf.data.UpdateRepository
 import java.io.File
 import androidx.lifecycle.viewModelScope
 import com.runachama.minitask_perf.data.AppSettings
+import com.runachama.minitask_perf.data.LocalPerfSource
 import com.runachama.minitask_perf.data.PerfResult
 import com.runachama.minitask_perf.data.PingResult
 import com.runachama.minitask_perf.data.RemoteClient
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+internal const val LOCAL_TARGET_NAME = "__local__"
 
 data class ConnectionStatus(
     val phase: Phase = Phase.Disconnected,
@@ -47,6 +50,7 @@ data class UpdateState(
 class PerfViewModel(app: Application) : AndroidViewModel(app) {
     private val settingsRepo = SettingsRepository(app)
     private val remoteClient = RemoteClient()
+    private val localSource = LocalPerfSource(app.applicationContext)
     private val updateRepo = UpdateRepository()
 
     private val _settings = MutableStateFlow(AppSettings())
@@ -108,11 +112,27 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun restartPolling() {
         pollingJob?.cancel()
-        val target = _settings.value.targets.find { it.name == _settings.value.selectedTargetName }
+        val selectedName = _settings.value.selectedTargetName
+        val target = _settings.value.targets.find { it.name == selectedName }
+        // 接続先が選ばれていないときは、既定でこの端末の計測を表示する
+        val isLocal = selectedName.isBlank() || selectedName == LOCAL_TARGET_NAME
+        val sourceKey = when {
+            isLocal -> LOCAL_TARGET_NAME
+            target != null -> target.name
+            else -> null
+        }
         // 接続先が変わったら履歴を消す
-        if (target?.name != historyTargetName) {
-            historyTargetName = target?.name
+        if (sourceKey != historyTargetName) {
+            historyTargetName = sourceKey
             clearHistories()
+        }
+        if (isLocal) {
+            lastSeq = 0
+            _status.value = ConnectionStatus(ConnectionStatus.Phase.Connecting, host = localSource.deviceName)
+            pollingJob = viewModelScope.launch {
+                localPollLoop()
+            }
+            return
         }
         if (target == null) {
             _status.value = ConnectionStatus(ConnectionStatus.Phase.Disconnected)
@@ -123,6 +143,27 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
         _status.value = ConnectionStatus(ConnectionStatus.Phase.Connecting, host = target.host)
         pollingJob = viewModelScope.launch {
             pollLoop(target)
+        }
+    }
+
+    private suspend fun localPollLoop() {
+        while (true) {
+            val envelope = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                localSource.sample()
+            }
+            lastSeq = envelope.seq
+            _envelope.value = envelope
+            pollIntervalMs = _settings.value.intervalMs.toLong().coerceIn(200, 10000)
+            _status.value = ConnectionStatus(
+                phase = ConnectionStatus.Phase.Connected,
+                host = envelope.host,
+                appVersion = envelope.appVersion,
+                rttMs = 0,
+                serverAgeMs = 0,
+                lastUpdated = System.currentTimeMillis(),
+            )
+            updateHistory(envelope)
+            delay(pollIntervalMs)
         }
     }
 
@@ -226,6 +267,12 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
     fun selectTarget(name: String) {
         viewModelScope.launch {
             settingsRepo.saveSelectedTarget(name)
+        }
+    }
+
+    fun selectLocal() {
+        viewModelScope.launch {
+            settingsRepo.saveSelectedTarget(LOCAL_TARGET_NAME)
         }
     }
 

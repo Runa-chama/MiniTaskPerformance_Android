@@ -107,7 +107,11 @@ private fun TargetSelector(viewModel: PerfViewModel, settings: AppSettings) {
     val targets = settings.targets
     val selectedName = settings.selectedTargetName
     var expanded by remember { mutableStateOf(false) }
-    val fieldText = selectedName.ifBlank { if (targets.isEmpty()) "接続先が未登録です" else "接続先を選択" }
+    val fieldText = if (selectedName.isBlank() || selectedName == LOCAL_TARGET_NAME) {
+        "このスマートフォン"
+    } else {
+        selectedName
+    }
 
     Box(
         modifier = Modifier
@@ -134,6 +138,13 @@ private fun TargetSelector(viewModel: PerfViewModel, settings: AppSettings) {
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
+            DropdownMenuItem(
+                text = { Text("このスマートフォン") },
+                onClick = {
+                    expanded = false
+                    viewModel.selectLocal()
+                },
+            )
             if (targets.isEmpty()) {
                 DropdownMenuItem(
                     text = { Text("「接続先」タブで PC を登録してください") },

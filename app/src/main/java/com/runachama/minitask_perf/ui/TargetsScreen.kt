@@ -222,7 +222,7 @@ fun TargetsScreen(viewModel: PerfViewModel) {
                     settings.targets + target
                 }
                 viewModel.saveTargets(updated)
-                if (settings.selectedTargetName.isEmpty()) {
+                if (settings.selectedTargetName.isEmpty() || settings.selectedTargetName == LOCAL_TARGET_NAME) {
                     viewModel.selectTarget(target.name)
                 }
                 showEditor = false
@@ -242,7 +242,7 @@ fun TargetsScreen(viewModel: PerfViewModel) {
                 )
                 val updated = settings.targets + target
                 viewModel.saveTargets(updated)
-                if (settings.selectedTargetName.isEmpty()) {
+                if (settings.selectedTargetName.isEmpty() || settings.selectedTargetName == LOCAL_TARGET_NAME) {
                     viewModel.selectTarget(target.name)
                 }
                 showQrScanner = false
