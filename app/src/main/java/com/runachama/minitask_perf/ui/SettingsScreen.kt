@@ -94,7 +94,7 @@ fun SettingsScreen(viewModel: PerfViewModel) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("グラフ補間", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text(
-                        "なめらかなグラフ表示 (MPAndroidChart の線形補間)",
+                        "なめらかなグラフ表示（曲線で補間します）",
                         fontSize = 12.sp,
                         color = Color.Gray,
                     )

@@ -12,20 +12,37 @@ import com.github.mikephil.charting.data.Entry
 import com.github.mikephil.charting.data.LineData
 import com.github.mikephil.charting.data.LineDataSet
 
+data class PerfChartSeries(
+    val values: List<Float>,
+    val color: Int,
+    val label: String = "",
+)
+
+internal fun chartAxisMaximum(series: List<List<Float>>, fixedMax: Float?): Float {
+    if (fixedMax != null) return fixedMax
+    val max = series.flatMap { it }.maxOrNull() ?: 0f
+    return if (max > 0f) max * 1.15f else 1f
+}
+
+internal fun averageOrZero(values: List<Float>): Float {
+    return if (values.isEmpty()) 0f else values.average().toFloat()
+}
+
 @Composable
 fun PerfLineChart(
-    data: List<Float>,
+    series: List<PerfChartSeries>,
     modifier: Modifier = Modifier,
-    color: Int = Color.parseColor("#4FC3F7"),
     maxValue: Float? = null,
+    smoothing: Boolean = false,
 ) {
     AndroidView(
         modifier = modifier,
         factory = { context ->
             LineChart(context).apply {
                 description.isEnabled = false
-                setTouchEnabled(true)
-                isDragEnabled = true
+                // ページの縦スクロールと競合しないようタッチ操作は受けない
+                setTouchEnabled(false)
+                isDragEnabled = false
                 setScaleEnabled(false)
                 setPinchZoom(false)
                 setDrawGridBackground(false)
@@ -34,10 +51,6 @@ fun PerfLineChart(
                 axisRight.isEnabled = false
                 axisLeft.apply {
                     axisMinimum = 0f
-                    if (maxValue != null) {
-                        axisMaximum = maxValue
-                    }
-                    granularity = 1f
                     gridColor = Color.parseColor("#33FFFFFF")
                     textColor = Color.parseColor("#AAAAAA")
                     textSize = 10f
@@ -45,17 +58,15 @@ fun PerfLineChart(
                 }
                 xAxis.apply {
                     position = XAxis.XAxisPosition.BOTTOM
+                    isEnabled = false
                     gridColor = Color.parseColor("#22FFFFFF")
-                    textColor = Color.parseColor("#AAAAAA")
-                    textSize = 10f
                     axisMinimum = 0f
-                    labelCount = 4
                 }
                 legend.apply {
                     verticalAlignment = Legend.LegendVerticalAlignment.TOP
                     horizontalAlignment = Legend.LegendHorizontalAlignment.RIGHT
                     orientation = Legend.LegendOrientation.HORIZONTAL
-                    form = Legend.LegendForm.NONE
+                    form = Legend.LegendForm.CIRCLE
                     textColor = Color.parseColor("#AAAAAA")
                     textSize = 10f
                 }
@@ -63,19 +74,26 @@ fun PerfLineChart(
             }
         },
         update = { chart ->
-            val entries = data.mapIndexed { index, value ->
-                Entry(index.toFloat(), value)
+            val dataSets = series.map { s ->
+                val entries = s.values.mapIndexed { index, value ->
+                    Entry(index.toFloat(), value)
+                }
+                LineDataSet(entries, s.label).apply {
+                    lineWidth = 2f
+                    setDrawCircles(false)
+                    setDrawCircleHole(false)
+                    setDrawValues(false)
+                    this.color = s.color
+                    circleHoleColor = s.color
+                    mode = if (smoothing) LineDataSet.Mode.CUBIC_BEZIER else LineDataSet.Mode.LINEAR
+                }
             }
-            val dataSet = LineDataSet(entries, "").apply {
-                lineWidth = 2f
-                setDrawCircles(false)
-                setDrawCircleHole(false)
-                this.color = color
-                circleHoleColor = color
-                mode = LineDataSet.Mode.LINEAR
-            }
-            chart.data = LineData(dataSet)
-            chart.axisLeft.axisMaximum = maxValue ?: (data.maxOrNull() ?: 100f) * 1.1f
+            chart.data = LineData(dataSets)
+            val axisMax = chartAxisMaximum(series.map { it.values }, maxValue)
+            chart.axisLeft.axisMaximum = axisMax
+            chart.axisLeft.granularity = (axisMax / 4f).coerceAtLeast(0.001f)
+            chart.axisLeft.setLabelCount(5, false)
+            chart.legend.isEnabled = series.any { it.label.isNotBlank() }
             chart.invalidate()
         },
     )

@@ -76,7 +76,17 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
     private val _netSentHistory = MutableStateFlow<List<Float>>(emptyList())
     val netSentHistory: StateFlow<List<Float>> = _netSentHistory.asStateFlow()
 
+    private val _npuHistory = MutableStateFlow<List<Float>>(emptyList())
+    val npuHistory: StateFlow<List<Float>> = _npuHistory.asStateFlow()
+
+    private val _diskReadHistory = MutableStateFlow<List<Float>>(emptyList())
+    val diskReadHistory: StateFlow<List<Float>> = _diskReadHistory.asStateFlow()
+
+    private val _diskWriteHistory = MutableStateFlow<List<Float>>(emptyList())
+    val diskWriteHistory: StateFlow<List<Float>> = _diskWriteHistory.asStateFlow()
+
     private var pollingJob: Job? = null
+    private var historyTargetName: String? = null
     private var lastSeq: Long = 0
     private var pollIntervalMs: Long = 1000
     private val historyLimit = 120
@@ -96,6 +106,11 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
     private fun restartPolling() {
         pollingJob?.cancel()
         val target = _settings.value.targets.find { it.name == _settings.value.selectedTargetName }
+        // 接続先が変わったら履歴を消す
+        if (target?.name != historyTargetName) {
+            historyTargetName = target?.name
+            clearHistories()
+        }
         if (target == null) {
             _status.value = ConnectionStatus(ConnectionStatus.Phase.Disconnected)
             _envelope.value = null
@@ -170,6 +185,24 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
         val totalSent = load.adapters.sumOf { it.sentBps }
         _netRecvHistory.value = (_netRecvHistory.value + totalRecv.toFloat()).takeLast(historyLimit)
         _netSentHistory.value = (_netSentHistory.value + totalSent.toFloat()).takeLast(historyLimit)
+
+        _npuHistory.value = (_npuHistory.value + load.npu).takeLast(historyLimit)
+
+        val totalDiskRead = load.disks.sumOf { it.readBps }
+        val totalDiskWrite = load.disks.sumOf { it.writeBps }
+        _diskReadHistory.value = (_diskReadHistory.value + totalDiskRead.toFloat()).takeLast(historyLimit)
+        _diskWriteHistory.value = (_diskWriteHistory.value + totalDiskWrite.toFloat()).takeLast(historyLimit)
+    }
+
+    private fun clearHistories() {
+        _cpuHistory.value = emptyList()
+        _memHistory.value = emptyList()
+        _gpuHistory.value = emptyList()
+        _netRecvHistory.value = emptyList()
+        _netSentHistory.value = emptyList()
+        _npuHistory.value = emptyList()
+        _diskReadHistory.value = emptyList()
+        _diskWriteHistory.value = emptyList()
     }
 
     suspend fun testConnection(target: RemoteTarget): PingResult {

@@ -48,6 +48,14 @@ fun PerformanceScreen(viewModel: PerfViewModel) {
     val status by viewModel.status.collectAsState()
     val envelope by viewModel.envelope.collectAsState()
     val settings by viewModel.settings.collectAsState()
+    val cpuHistory by viewModel.cpuHistory.collectAsState()
+    val memHistory by viewModel.memHistory.collectAsState()
+    val gpuHistory by viewModel.gpuHistory.collectAsState()
+    val npuHistory by viewModel.npuHistory.collectAsState()
+    val netRecvHistory by viewModel.netRecvHistory.collectAsState()
+    val netSentHistory by viewModel.netSentHistory.collectAsState()
+    val diskReadHistory by viewModel.diskReadHistory.collectAsState()
+    val diskWriteHistory by viewModel.diskWriteHistory.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -78,13 +86,14 @@ fun PerformanceScreen(viewModel: PerfViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val load = envelope?.load
+            val smoothing = settings.graphSmoothing
             when (selectedTab) {
-                0 -> if (load != null) CpuTab(load, settings.tempUnit) else EmptyState()
-                1 -> if (load != null) MemoryTab(load) else EmptyState()
-                2 -> if (load != null) DiskTab(load) else EmptyState()
-                3 -> if (load != null) NetworkTab(load) else EmptyState()
-                4 -> if (load != null) GpuTab(load) else EmptyState()
-                5 -> if (load != null) NpuTab(load) else EmptyState()
+                0 -> if (load != null) CpuTab(load, settings.tempUnit, cpuHistory, smoothing) else EmptyState()
+                1 -> if (load != null) MemoryTab(load, memHistory, smoothing) else EmptyState()
+                2 -> if (load != null) DiskTab(load, diskReadHistory, diskWriteHistory, smoothing) else EmptyState()
+                3 -> if (load != null) NetworkTab(load, netRecvHistory, netSentHistory, smoothing) else EmptyState()
+                4 -> if (load != null) GpuTab(load, gpuHistory, smoothing) else EmptyState()
+                5 -> if (load != null) NpuTab(load, npuHistory, smoothing) else EmptyState()
             }
         }
     }
@@ -189,7 +198,17 @@ private fun EmptyState() {
 }
 
 @Composable
-private fun CpuTab(load: SysLoad, tempUnit: String) {
+private fun CpuTab(load: SysLoad, tempUnit: String, history: List<Float>, smoothing: Boolean) {
+    HistoryGraphSection(
+        title = "CPU 使用率の推移",
+        series = listOf(
+            PerfChartSeries(history, android.graphics.Color.parseColor("#4FC3F7"))
+        ),
+        fixedMax = 100f,
+        smoothing = smoothing,
+        formatValue = { "${String.format(Locale.getDefault(), "%.1f", it)}%" },
+    )
+
     SectionCard("CPU") {
         DetailRow("利用率", "${String.format(Locale.getDefault(), "%.1f", load.cpu)}%")
         DetailRow("速度", "${load.cpuFreqMhz} MHz")
@@ -242,8 +261,18 @@ private fun CpuTab(load: SysLoad, tempUnit: String) {
 }
 
 @Composable
-private fun MemoryTab(load: SysLoad) {
+private fun MemoryTab(load: SysLoad, history: List<Float>, smoothing: Boolean) {
     val memPct = if (load.memTotal > 0) load.memUsed.toFloat() / load.memTotal.toFloat() * 100f else 0f
+
+    HistoryGraphSection(
+        title = "メモリ使用率の推移",
+        series = listOf(
+            PerfChartSeries(history, android.graphics.Color.parseColor("#BA68C8"))
+        ),
+        fixedMax = 100f,
+        smoothing = smoothing,
+        formatValue = { "${String.format(Locale.getDefault(), "%.1f", it)}%" },
+    )
 
     SectionCard("メモリ") {
         DetailRow("使用中", "${formatBytes(load.memUsed)} / ${formatBytes(load.memTotal)} (${String.format(Locale.getDefault(), "%.0f", memPct)}%)")
@@ -262,11 +291,31 @@ private fun MemoryTab(load: SysLoad) {
 }
 
 @Composable
-private fun DiskTab(load: SysLoad) {
+private fun DiskTab(load: SysLoad, readHistory: List<Float>, writeHistory: List<Float>, smoothing: Boolean) {
     if (load.disks.isEmpty()) {
         Text("ディスクが検出されていません", color = Color.Gray)
         return
     }
+
+    HistoryGraphSection(
+        title = "ディスクの推移",
+        series = listOf(
+            PerfChartSeries(
+                readHistory,
+                android.graphics.Color.parseColor("#4FC3F7"),
+                label = "読み取り",
+            ),
+            PerfChartSeries(
+                writeHistory,
+                android.graphics.Color.parseColor("#BA68C8"),
+                label = "書き込み",
+            ),
+        ),
+        fixedMax = null,
+        smoothing = smoothing,
+        formatValue = { formatRate(it.toLong()) },
+    )
+
     load.disks.forEach { disk ->
         SectionCard(disk.label.ifEmpty { "ディスク ${disk.id}" }) {
             DetailRow("種類", disk.typeLabel)
@@ -322,11 +371,36 @@ private fun DiskTab(load: SysLoad) {
 }
 
 @Composable
-private fun NetworkTab(load: SysLoad) {
+private fun NetworkTab(
+    load: SysLoad,
+    recvHistory: List<Float>,
+    sentHistory: List<Float>,
+    smoothing: Boolean,
+) {
     if (load.adapters.isEmpty()) {
         Text("ネットワーク アダプターが検出されていません", color = Color.Gray)
         return
     }
+
+    HistoryGraphSection(
+        title = "ネットワークの推移",
+        series = listOf(
+            PerfChartSeries(
+                recvHistory,
+                android.graphics.Color.parseColor("#4FC3F7"),
+                label = "受信",
+            ),
+            PerfChartSeries(
+                sentHistory,
+                android.graphics.Color.parseColor("#FFB74D"),
+                label = "送信",
+            ),
+        ),
+        fixedMax = null,
+        smoothing = smoothing,
+        formatValue = { formatRate(it.toLong()) },
+    )
+
     load.adapters.forEach { adapter ->
         SectionCard(adapter.label.ifEmpty { adapter.id }) {
             DetailRow("説明", adapter.description)
@@ -353,7 +427,17 @@ private fun NetworkTab(load: SysLoad) {
 }
 
 @Composable
-private fun GpuTab(load: SysLoad) {
+private fun GpuTab(load: SysLoad, history: List<Float>, smoothing: Boolean) {
+    HistoryGraphSection(
+        title = "GPU 使用率の推移",
+        series = listOf(
+            PerfChartSeries(history, android.graphics.Color.parseColor("#81C784"))
+        ),
+        fixedMax = 100f,
+        smoothing = smoothing,
+        formatValue = { "${String.format(Locale.getDefault(), "%.1f", it)}%" },
+    )
+
     SectionCard("GPU") {
         DetailRow("使用率", "${String.format(Locale.getDefault(), "%.1f", load.gpu)}%")
         DetailRow("専用メモリ", formatBytes(load.gpuDedicated))
@@ -390,7 +474,17 @@ private fun GpuTab(load: SysLoad) {
 }
 
 @Composable
-private fun NpuTab(load: SysLoad) {
+private fun NpuTab(load: SysLoad, history: List<Float>, smoothing: Boolean) {
+    HistoryGraphSection(
+        title = "NPU 使用率の推移",
+        series = listOf(
+            PerfChartSeries(history, android.graphics.Color.parseColor("#FFA000"))
+        ),
+        fixedMax = 100f,
+        smoothing = smoothing,
+        formatValue = { "${String.format(Locale.getDefault(), "%.1f", it)}%" },
+    )
+
     SectionCard("NPU") {
         DetailRow("使用率", "${String.format(Locale.getDefault(), "%.1f", load.npu)}%")
         DetailRow("専用メモリ", formatBytes(load.npuDedicated))
@@ -419,6 +513,41 @@ private fun NpuTab(load: SysLoad) {
         SectionCard("NPU エンジン (全体)") {
             load.npuEngines.forEach { (name, usage) ->
                 DetailRow(name, "${String.format(Locale.getDefault(), "%.1f", usage)}%")
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryGraphSection(
+    title: String,
+    series: List<PerfChartSeries>,
+    fixedMax: Float?,
+    smoothing: Boolean,
+    formatValue: (Float) -> String,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            PerfLineChart(
+                series = series,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(170.dp),
+                maxValue = fixedMax,
+                smoothing = smoothing,
+            )
+            series.forEach { s ->
+                val prefix = if (s.label.isNotBlank()) "${s.label} " else ""
+                DetailRow("${prefix}現在", formatValue(s.values.lastOrNull() ?: 0f))
+                DetailRow("${prefix}最大", formatValue(s.values.maxOrNull() ?: 0f))
+                DetailRow("${prefix}平均", formatValue(averageOrZero(s.values)))
             }
         }
     }
