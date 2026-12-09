@@ -211,30 +211,27 @@ private fun CpuTab(
     var showCores by remember { mutableStateOf(false) }
     val coreCount = coreHistory.maxOfOrNull { it.size } ?: 0
     val showingCores = showCores && coreCount > 0
-    val series = if (showingCores) {
-        (0 until coreCount).map { idx ->
-            val hue = (idx * 137.5f) % 360f
-            PerfChartSeries(
-                values = coreHistory.map { it.getOrElse(idx) { 0f } },
-                color = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.75f, 0.95f)),
-                label = "Core $idx",
-            )
-        }
+
+    if (showingCores) {
+        CoreHistoryGraphs(
+            coreHistory = coreHistory,
+            coreCount = coreCount,
+            smoothing = smoothing,
+            onDoubleTap = { showCores = false },
+        )
     } else {
-        listOf(
-            PerfChartSeries(history, android.graphics.Color.parseColor("#4FC3F7"))
+        HistoryGraphSection(
+            title = "CPU 使用率の推移",
+            series = listOf(
+                PerfChartSeries(history, android.graphics.Color.parseColor("#4FC3F7"))
+            ),
+            fixedMax = 100f,
+            smoothing = smoothing,
+            formatValue = { "${String.format(Locale.getDefault(), "%.1f", it)}%" },
+            hint = "ダブルタップでコア数表示に切り替えます",
+            onDoubleTap = { showCores = !showCores },
         )
     }
-
-    HistoryGraphSection(
-        title = if (showingCores) "CPU コアごとの推移" else "CPU 使用率の推移",
-        series = series,
-        fixedMax = 100f,
-        smoothing = smoothing,
-        formatValue = { "${String.format(Locale.getDefault(), "%.1f", it)}%" },
-        hint = if (showCores) "ダブルタップで全体表示に戻します" else "ダブルタップでコア数表示に切り替えます",
-        onDoubleTap = { showCores = !showCores },
-    )
 
     SectionCard("CPU") {
         DetailRow("利用率", "${String.format(Locale.getDefault(), "%.1f", load.cpu)}%")
@@ -546,6 +543,75 @@ private fun NpuTab(load: SysLoad, history: List<Float>, smoothing: Boolean) {
 }
 
 @Composable
+private fun CoreHistoryGraphs(
+    coreHistory: List<List<Float>>,
+    coreCount: Int,
+    smoothing: Boolean,
+    onDoubleTap: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(12.dp)
+                .pointerInput(onDoubleTap) {
+                    detectTapGestures(onDoubleTap = { onDoubleTap() })
+                },
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("CPU コアごとの推移", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("ダブルタップで全体表示に戻します", fontSize = 11.sp, color = Color.Gray)
+            }
+            // 横は最大4グラフまで並べ、残りは次の行に回す
+            (0 until coreCount).toList().chunked(4).forEach { rowIndices ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowIndices.forEach { idx ->
+                        val current = coreHistory.lastOrNull()?.getOrElse(idx) { 0f } ?: 0f
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text("Core $idx", fontSize = 11.sp, color = Color.Gray)
+                            Text(
+                                "${String.format(Locale.getDefault(), "%.0f", current)}%",
+                                fontSize = 12.sp,
+                            )
+                            PerfLineChart(
+                                series = listOf(
+                                    PerfChartSeries(
+                                        values = coreHistory.map { it.getOrElse(idx) { 0f } },
+                                        color = coreColor(idx),
+                                    )
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(84.dp),
+                                maxValue = 100f,
+                                smoothing = smoothing,
+                            )
+                        }
+                    }
+                    repeat(4 - rowIndices.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun coreColor(idx: Int): Int {
+    val hue = (idx * 137.5f) % 360f
+    return android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.75f, 0.95f))
+}
+
+@Composable
 private fun HistoryGraphSection(
     title: String,
     series: List<PerfChartSeries>,
@@ -587,10 +653,8 @@ private fun HistoryGraphSection(
             series.forEach { s ->
                 val prefix = if (s.label.isNotBlank()) "${s.label} " else ""
                 DetailRow("${prefix}現在", formatValue(s.values.lastOrNull() ?: 0f))
-                if (series.size <= 2) {
-                    DetailRow("${prefix}最大", formatValue(s.values.maxOrNull() ?: 0f))
-                    DetailRow("${prefix}平均", formatValue(averageOrZero(s.values)))
-                }
+                DetailRow("${prefix}最大", formatValue(s.values.maxOrNull() ?: 0f))
+                DetailRow("${prefix}平均", formatValue(averageOrZero(s.values)))
             }
         }
     }
