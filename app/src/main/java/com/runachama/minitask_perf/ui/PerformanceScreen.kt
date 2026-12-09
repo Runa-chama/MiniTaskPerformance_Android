@@ -1,6 +1,8 @@
 package com.runachama.minitask_perf.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -11,12 +13,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
@@ -87,31 +90,35 @@ fun PerformanceScreen(viewModel: PerfViewModel) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TargetSelector(viewModel: PerfViewModel, settings: AppSettings) {
     val targets = settings.targets
     val selectedName = settings.selectedTargetName
     var expanded by remember { mutableStateOf(false) }
+    val fieldText = selectedName.ifBlank { if (targets.isEmpty()) "接続先が未登録です" else "接続先を選択" }
 
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         OutlinedTextField(
-            value = selectedName.ifBlank { if (targets.isEmpty()) "接続先が未登録です" else "接続先を選択" },
+            value = fieldText,
             onValueChange = {},
             readOnly = true,
             label = { Text("接続先") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .menuAnchor()
-                .fillMaxWidth(),
+            trailingIcon = {
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            },
+            modifier = Modifier.fillMaxWidth(),
         )
-        ExposedDropdownMenu(
+        // 読み取り専用の入力欄はタップを受け取らないため、上に透明な領域を重ねてメニューを開く
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { expanded = true },
+        )
+        DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
@@ -126,8 +133,8 @@ private fun TargetSelector(viewModel: PerfViewModel, settings: AppSettings) {
                     DropdownMenuItem(
                         text = { Text("${target.name} (${target.host}:${target.port})") },
                         onClick = {
-                            viewModel.selectTarget(target.name)
                             expanded = false
+                            viewModel.selectTarget(target.name)
                         },
                     )
                 }

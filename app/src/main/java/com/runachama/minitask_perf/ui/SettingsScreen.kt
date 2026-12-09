@@ -23,15 +23,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.runachama.minitask_perf.BuildConfig
+import android.content.Context
+import android.content.Intent
+import java.io.File
 
 @Composable
 fun SettingsScreen(viewModel: PerfViewModel) {
@@ -149,6 +155,9 @@ fun SettingsScreen(viewModel: PerfViewModel) {
             }
         }
 
+        // クラッシュログ
+        CrashLogCard()
+
         // 情報
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -174,4 +183,61 @@ private fun TempUnitButton(label: String, selected: Boolean, onClick: () -> Unit
     ) {
         Text(label)
     }
+}
+
+@Composable
+private fun CrashLogCard() {
+    val context = LocalContext.current
+    var latest by remember { mutableStateOf(findLatestCrashLog(context)) }
+    val file = latest ?: return
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text("クラッシュログ", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(
+                "前回の異常終了を記録しています。共有ボタンから送れます。",
+                fontSize = 12.sp,
+                color = Color.Gray,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { shareCrashLog(context, file) }) {
+                    Text("共有")
+                }
+                TextButton(onClick = {
+                    clearCrashLogs(context)
+                    latest = null
+                }) {
+                    Text("削除")
+                }
+            }
+        }
+    }
+}
+
+private fun findLatestCrashLog(context: Context): File? {
+    val dir = File(context.filesDir, "crash")
+    return dir.listFiles { file -> file.isFile && file.name.endsWith(".txt") }
+        ?.maxByOrNull { it.lastModified() }
+}
+
+private fun shareCrashLog(context: Context, file: File) {
+    try {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "クラッシュログを共有"))
+    } catch (_: Exception) {
+        // 共有先のアプリがない場合は何もしない
+    }
+}
+
+private fun clearCrashLogs(context: Context) {
+    File(context.filesDir, "crash").listFiles()?.forEach { it.delete() }
 }
