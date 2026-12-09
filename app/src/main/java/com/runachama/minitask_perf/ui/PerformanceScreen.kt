@@ -75,7 +75,17 @@ fun PerformanceScreen(viewModel: PerfViewModel) {
                 Tab(
                     selected = selectedTab == index,
                     onClick = { selectedTab = index },
-                    text = { Text(label, fontSize = 13.sp) },
+                    text = {
+                        Text(
+                            label,
+                            fontSize = 13.sp,
+                            fontWeight = if (selectedTab == index) {
+                                FontWeight.Bold
+                            } else {
+                                FontWeight.Normal
+                            },
+                        )
+                    },
                 )
             }
         }

@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
@@ -52,6 +57,28 @@ fun SettingsScreen(viewModel: PerfViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("設定", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+
+        // テーマ
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text("テーマ", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectionButton("ライト", settings.themeMode == "light") {
+                        viewModel.saveThemeMode("light")
+                    }
+                    SelectionButton("ダーク", settings.themeMode == "dark") {
+                        viewModel.saveThemeMode("dark")
+                    }
+                    SelectionButton("システム", settings.themeMode == "system") {
+                        viewModel.saveThemeMode("system")
+                    }
+                }
+            }
+        }
 
         // 更新間隔
         Card(
@@ -115,10 +142,10 @@ fun SettingsScreen(viewModel: PerfViewModel) {
                 Text("温度単位", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TempUnitButton("°C", settings.tempUnit == "c") {
+                    SelectionButton("°C", settings.tempUnit == "c") {
                         viewModel.saveTempUnit("c")
                     }
-                    TempUnitButton("°F", settings.tempUnit == "f") {
+                    SelectionButton("°F", settings.tempUnit == "f") {
                         viewModel.saveTempUnit("f")
                     }
                 }
@@ -177,11 +204,21 @@ fun SettingsScreen(viewModel: PerfViewModel) {
 }
 
 @Composable
-private fun TempUnitButton(label: String, selected: Boolean, onClick: () -> Unit) {
-    androidx.compose.material3.FilledTonalButton(
-        onClick = onClick,
-    ) {
-        Text(label)
+private fun SelectionButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    if (selected) {
+        Button(onClick = onClick) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(label)
+        }
+    } else {
+        OutlinedButton(onClick = onClick) {
+            Text(label)
+        }
     }
 }
 

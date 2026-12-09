@@ -1,5 +1,6 @@
 package com.runachama.minitask_perf.ui
 
+import android.content.res.Configuration
 import android.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -74,6 +75,23 @@ fun PerfLineChart(
             }
         },
         update = { chart ->
+            val isDark = (chart.context.resources.configuration.uiMode and
+                Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            chart.axisLeft.textColor = if (isDark) {
+                Color.parseColor("#AAAAAA")
+            } else {
+                Color.parseColor("#666666")
+            }
+            chart.axisLeft.gridColor = if (isDark) {
+                Color.parseColor("#33FFFFFF")
+            } else {
+                Color.parseColor("#33000000")
+            }
+            chart.legend.textColor = if (isDark) {
+                Color.parseColor("#AAAAAA")
+            } else {
+                Color.parseColor("#666666")
+            }
             val dataSets = series.map { s ->
                 val entries = s.values.mapIndexed { index, value ->
                     Entry(index.toFloat(), value)

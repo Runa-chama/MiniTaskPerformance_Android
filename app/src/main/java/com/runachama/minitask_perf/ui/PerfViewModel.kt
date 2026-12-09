@@ -294,6 +294,12 @@ class PerfViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun saveThemeMode(mode: String) {
+        viewModelScope.launch {
+            settingsRepo.saveThemeMode(mode)
+        }
+    }
+
     fun checkForUpdates(manual: Boolean = false) {
         viewModelScope.launch {
             _updateState.value = _updateState.value.copy(

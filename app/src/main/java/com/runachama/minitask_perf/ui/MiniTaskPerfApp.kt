@@ -1,5 +1,7 @@
 package com.runachama.minitask_perf.ui
 
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -8,18 +10,24 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsControllerCompat
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -44,7 +52,27 @@ fun MiniTaskPerfApp(viewModel: PerfViewModel = viewModel()) {
     val navController = rememberNavController()
     val screens = listOf(Screen.Performance, Screen.Targets, Screen.Settings)
     val updateState by viewModel.updateState.collectAsState()
+    val settings by viewModel.settings.collectAsState()
     val context = LocalContext.current
+
+    val darkTheme = when (settings.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            val controller = WindowInsetsControllerCompat(window, view)
+            controller.isAppearanceLightStatusBars = !darkTheme
+            controller.isAppearanceLightNavigationBars = !darkTheme
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme(),
+    ) {
 
     // インストール準備完了時に自動でインストール画面を起動
     LaunchedEffect(updateState.downloadedFile) {
@@ -96,6 +124,7 @@ fun MiniTaskPerfApp(viewModel: PerfViewModel = viewModel()) {
     }
 
     UpdateDialog(viewModel, updateState)
+    }
 }
 
 @Composable

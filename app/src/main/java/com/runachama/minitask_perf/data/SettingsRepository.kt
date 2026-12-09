@@ -17,6 +17,7 @@ data class AppSettings(
     val intervalMs: Int = 1000,
     val graphSmoothing: Boolean = true,
     val tempUnit: String = "c", // "c" or "f"
+    val themeMode: String = "system", // "light", "dark", or "system"
 )
 
 class SettingsRepository(private val context: Context) {
@@ -26,6 +27,7 @@ class SettingsRepository(private val context: Context) {
     private val intervalKey = stringPreferencesKey("interval_ms")
     private val smoothingKey = stringPreferencesKey("graph_smoothing")
     private val tempUnitKey = stringPreferencesKey("temp_unit")
+    private val themeModeKey = stringPreferencesKey("theme_mode")
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         AppSettings(
@@ -34,6 +36,7 @@ class SettingsRepository(private val context: Context) {
             intervalMs = prefs[intervalKey]?.toIntOrNull() ?: 1000,
             graphSmoothing = prefs[smoothingKey]?.toBoolean() ?: true,
             tempUnit = prefs[tempUnitKey] ?: "c",
+            themeMode = prefs[themeModeKey]?.takeIf { it == "light" || it == "dark" || it == "system" } ?: "system",
         )
     }
 
@@ -64,6 +67,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun saveTempUnit(unit: String) {
         context.dataStore.edit { prefs ->
             prefs[tempUnitKey] = unit
+        }
+    }
+
+    suspend fun saveThemeMode(mode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[themeModeKey] = mode
         }
     }
 

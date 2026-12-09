@@ -28,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -147,14 +148,25 @@ fun TargetsScreen(viewModel: PerfViewModel) {
                             Text("${target.host}:${target.port}", fontSize = 12.sp, color = Color.Gray)
                         }
                         Row {
-                            IconButton(onClick = {
-                                viewModel.selectTarget(target.name)
-                            }) {
-                                Icon(
-                                    if (isSelected) Icons.Filled.Check else Icons.Filled.Close,
-                                    contentDescription = if (isSelected) "選択中" else "選択",
-                                    tint = if (isSelected) Color(0xFF4CAF50) else Color.Gray,
-                                )
+                            if (isSelected) {
+                                FilledIconButton(onClick = {
+                                    viewModel.selectTarget(target.name)
+                                }) {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = "選択中",
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = {
+                                    viewModel.selectTarget(target.name)
+                                }) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "選択",
+                                        tint = Color.Gray,
+                                    )
+                                }
                             }
                             IconButton(onClick = {
                                 editingTarget = target
