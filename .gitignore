@@ -12,3 +12,6 @@ local.properties
 app/build
 build
 .yomiyasu
+keystore.properties
+minitask_perf.jks
+minitask_perf_v2.jks
